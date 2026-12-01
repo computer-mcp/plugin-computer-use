@@ -6,7 +6,11 @@ external dependencies and credentials.
 
 ## Validation
 
-CI runs `python3 -m unittest discover -s tests -p 'test_*.py'` and `python3 scripts/build_package.py OUTPUT_DIRECTORY` on Python 3.13 and 3.11; run both before opening a pull request. Build an archive with `scripts/build-package.sh OUTPUT_DIRECTORY` and inspect its file list. GUI checks use disposable, explicitly authorized targets.
+Run `scripts/test-package.sh OUTPUT_DIRECTORY` before opening a pull request.
+CI uses the same command on Python 3.13 and 3.11. The suite needs Git and a C
+compiler for its fixtures. It checks the archive and exercises the packaged
+stdio binding against a synthetic vendor peer. GUI checks use disposable,
+explicitly authorized targets.
 
 Deterministic source admission checks use the explicit host/plugin revisions and
 external output directory described in [Host integration](docs/Reference/HostIntegration.md).

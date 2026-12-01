@@ -3,8 +3,9 @@
 Release status: [CI](https://github.com/computer-mcp/plugin-computer-use/blob/master/.github/workflows/ci.yml)
 builds candidate archives on pull requests, `master` pushes and manual runs.
 [`release.yml`](https://github.com/computer-mcp/plugin-computer-use/blob/master/.github/workflows/release.yml)
-implements dry runs and publication. CI runs the deterministic consumer against
-pinned Host source on macOS. Signed-App native acceptance is manual.
+implements dry runs and publication. Each release-eligible `master` push runs
+the exact-pair interop gate against pinned Host source on macOS. Signed-App
+native acceptance is manual.
 
 The organization [VERSIONING](https://github.com/computer-mcp/.github/blob/master/VERSIONING.md)
 owns version rules, including tags, version choice and the changelog. This
@@ -65,7 +66,8 @@ The shared workflow checks that setting before writing a Release.
 
 1. Confirm that `version` in `computer-mcp-plugin.toml` has not been released
    and that the reviewed `master` commit has a successful `push` run of
-   `ci.yml`, including its `computer-use-plugin-<commit>` artifact.
+   `ci.yml`, including its `computer-use-plugin-<commit>` artifact and a passing
+   exact-pair interop gate.
 2. Dispatch `release.yml` with `ref` set to that full commit SHA and `publish`
    set to `false` (the default). The workflow rebuilds with
    `scripts/build-package.sh` and compares the archive bytes with the exact CI
@@ -144,8 +146,8 @@ acceptance record.
 
 | Operation | Existing command or explicit manual procedure | Required access |
 | --- | --- | --- |
-| Version update and check | Edit `computer-mcp-plugin.toml`; `python3 -m unittest discover -s tests -p 'test_*.py'` | Local checkout |
-| Candidate validation and build | `ci.yml`; locally `scripts/build-package.sh <output-directory>` | CI or local checkout |
+| Version update and check | Edit `computer-mcp-plugin.toml` and run `scripts/test-package.sh <output-directory>` | Local checkout |
+| Candidate validation and build | `ci.yml` or locally `scripts/test-package.sh <output-directory>` | CI or local checkout |
 | Native and host acceptance | Validate and install the exact archive with the selected host; verify native catalog discovery and authorized GUI behavior | Selected host, vendor client and authorized disposable target |
 | Acceptance and publication | Manual checks above; dispatch `release.yml`, dry run first | Repository Actions; publication also needs a signing key and release write access |
 | Status and interrupted-run recovery | Inspect CI or `release.yml`; follow [Retry](#retry) | Repository Actions |

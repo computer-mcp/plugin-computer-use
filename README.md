@@ -101,11 +101,12 @@ test evidence and external executables, and the same inputs produce the same byt
 [documentation index](docs/README.md) covers the package architecture and the
 [release process](docs/Reference/Release.md).
 
-CI runs the Linux package tests and retains the archive and its SHA-256 receipt on pull requests,
-`master` pushes and manual runs. It repeats the tests and build on Python 3.11 and runs the
-deterministic source consumer on macOS against the pinned Host commit. The signed-App procedure
-covers vendor discovery and GUI compatibility separately. Local ownership or a bundled source
-label is not a verified GitHub publisher or artifact signature.
+CI runs the standard package suite on Python 3.11 and 3.13 and retains the archive and
+its SHA-256 receipt on pull requests, `master` pushes and manual runs. The exact-pair
+macOS interop gate uses the pinned Host commit for changes to the plugin contract or
+its tests and for every release-eligible push. The signed-App procedure covers vendor
+discovery and GUI compatibility. Local ownership or a bundled source label is not a
+verified GitHub publisher or artifact signature.
 
 ## Contributing
 

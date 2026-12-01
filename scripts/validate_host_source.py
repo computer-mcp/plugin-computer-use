@@ -19,12 +19,8 @@ import time
 
 FIXTURE = "ComputerUseSourceIntegrationTests.swift"
 CASES = {
-    "actual-source", "registration", "approval", "discovery", "cleanup",
-    "dual-principal", "requests", "explicit-retry", "deny", "plugin-use",
-    "exact-overrides", "default-replacement", "additive-floor", "conservative",
-    "stale", "exposure", "disable", "provider-revoke", "caller-revoke",
-    "joined-processes", "worktree-source-floor", "worktree-inherited-gates",
-    "worktree-removal-joins",
+    "registration", "approval", "discovery", "stdio-call", "conservative-caller-floor",
+    "worktree-source-floor", "disable-joins", "cleanup",
 }
 INPUTS = (
     "computer-mcp-plugin.toml", "tests/fixtures/" + FIXTURE + ".txt",

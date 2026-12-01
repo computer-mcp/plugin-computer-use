@@ -22,9 +22,7 @@ jobs:
         with:
           python-version: '3.13'
       - name: Verify deterministic declaration package
-        run: |
-          python3 -m unittest discover -s tests -p 'test_*.py'
-          python3 scripts/build_package.py dist > package-receipt.json
+        run: scripts/test-package.sh dist > package-receipt.json
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: computer-use-plugin-${{ github.sha }}
@@ -44,10 +42,44 @@ jobs:
         with:
           python-version: '3.11'
       - name: Verify the oldest supported build interpreter
+        run: scripts/test-package.sh dist
+
+  interop-scope:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      required: ${{ steps.scope.outputs.required }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        if: github.event_name == 'pull_request'
+        with:
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Check whether CI requires exact-pair interop
+        id: scope
+        shell: bash
+        env:
+          EVENT: ${{ github.event_name }}
+          PR_BASE: ${{ github.event.pull_request.base.sha }}
         run: |
-          python3 -m unittest discover -s tests -p 'test_*.py'
-          python3 scripts/build_package.py dist
+          # A default-branch push can supply the verified archive for a release.
+          required=true
+          if [[ "$EVENT" == pull_request ]]; then
+            test "$(git rev-parse HEAD^1)" = "$PR_BASE"
+            if git diff --quiet "$PR_BASE" HEAD -- \
+                .gitattributes computer-mcp-plugin.toml skills/ scripts/ tests/ \
+                .github/computer-mcp-host.sha .github/workflows/; then
+              required=false
+            elif [[ "$?" != 1 ]]; then
+              exit 1
+            fi
+          fi
+          echo "required=$required" >> "$GITHUB_OUTPUT"
+
   host-source:
+    name: Exact Host/plugin interop
+    needs: interop-scope
+    if: needs.interop-scope.outputs.required == 'true'
     runs-on: macos-26
     timeout-minutes: 30
     env:
@@ -99,13 +131,15 @@ jobs:
             ${{ runner.temp }}/computer-use-host-source/receipt.json
             ${{ runner.temp }}/computer-use-host-source/cases.json
             ${{ runner.temp }}/computer-use-host-source/*-export.log
+            ${{ runner.temp }}/computer-use-host-source/bootstrap-build.log
             ${{ runner.temp }}/computer-use-host-source/swift-test.log
           if-no-files-found: ignore
           retention-days: 14
 
   validate:
     if: always()
-    needs: [package, minimum-python, host-source]
+    needs: [package, minimum-python, interop-scope, host-source]
     uses: computer-mcp/github-workflows/.github/workflows/result.yml@fd25fcface41732fda099017c6945912366fc7c1
     with:
       needs-json: ${{ toJSON(needs) }}
+      optional-jobs: ${{ needs.interop-scope.result == 'success' && needs.interop-scope.outputs.required == 'false' && '["host-source"]' || '[]' }}

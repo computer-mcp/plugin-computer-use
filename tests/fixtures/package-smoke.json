@@ -1,0 +1,29 @@
+{
+  "dependency_sources": {
+    "computer-use-client": "tests/fixtures/native_mcp.c"
+  },
+  "settings": {
+    "enabled": true,
+    "mcp": {
+      "native": {
+        "registrationID": "cua-fixture",
+        "exposure": "gateway",
+        "allowedTools": ["fixture_observe"],
+        "toolRisks": {"fixture_observe": "read-only"}
+      }
+    }
+  },
+  "call": {
+    "name": "mcp.tools.call",
+    "arguments": {
+      "server": "cua-fixture",
+      "tool": "fixture_observe",
+      "arguments": {}
+    }
+  },
+  "expected_peer_result": {
+    "isError": false,
+    "content": [{"type": "text", "text": "synthetic result"}],
+    "structuredContent": {"tool": "fixture_observe"}
+  }
+}

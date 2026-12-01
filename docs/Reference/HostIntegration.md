@@ -23,51 +23,43 @@ Provider HOME/cache/state persist in the host-owned container. Container content
 are not permission grants. An owner must confirm the shipped mode after real
 vendor state, login, configuration, network and external-write facts are known.
 
-## Deterministic source consumer
+## Standard package suite
 
-The source-only peer in `tests/fixtures/native_mcp.c` implements bounded test
-operations without using desktop APIs. Its three `fixture_*` tools are synthetic;
-none is a claimed native tool name. The Swift companion first registers the
-actual package unchanged, proves disabled registration and reviewed approval,
-and exercises conservative requirements. Separate temporary package copies add
-synthetic overrides/defaults to exercise exact-name resolution, complete default
-replacement and additive host effects. Missing provider/caller effects are tested
-against those explicit synthetic declarations.
+`scripts/test-package.sh OUTPUT_DIRECTORY` runs the same tests and build as CI.
+The tests inspect the built ZIP and use its stdio declaration to locate and launch
+a compiled synthetic vendor peer in a disposable environment. They verify the
+package's declarations, discovery fields, guidance and MCP exchange. Driver tests
+exercise source selection, receipt validation and cleanup using disposable Git
+repositories and a Swift process double.
 
-The companion uses the host's existing `FixedHostFixture`, PluginStore and
-permission services, plus a separate restricted consumer identity. Owner setup
-and cleanup identities retain their original grants. It tests missing grants,
-explicit denies, answered requests without automatic dispatch, explicit matching
-retry, exposure, stale declarations, disable/revocation, discovery state and
-joined process ownership. Peer logs count actual dispatches independently of
-returned errors. Startup probes verify container/scratch writes and refusal of a
-disposable outside write. No vendor executable, account, GUI or TCC flow is used.
+The repository's `tests/fixtures/package-smoke.json` supplies the inputs for
+an installed-archive Host smoke.
+Build its dependency source with `cc -Wall -Wextra -Werror SOURCE -o PEER` and
+bind the absolute peer path through `dependencyExecutables["computer-use-client"]`.
+The peer needs writable Host-provided `HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME`
+and `TMPDIR`. Approve Screen and Desktop control for the provider and caller, and
+Plugin use for the caller. The configured `native` contribution serves
+`fixture_observe` under `cua-fixture`. The expected peer fields are inside
+the Host call result at `structuredContent.result`.
 
-The worktree cases create disposable projects with `git.worktree_add`. The
-unchanged package reaches the provider's Project read requirement and the Host
-refuses to grant it because the package does not declare Project read. A
-temporary test copy adds that declaration and gets a grant for the source
-project. With inherited source authority, the registered contribution runs in
-the derived worktree and the caller and provider still need their Screen and
-Desktop control permissions. Caller Plugin use gates discovery.
+## Exact-pair interop gate
 
-The fixture matches each peer PID to Host sandbox ownership and checks the
-`git.worktree_remove` receipt and joined target process before shutdown.
-Removal preserves the sibling checkout and its running peer, the source
-checkout and a foreign provider's state. The shipped package's scoped refusal
-and the temporary copy's successful worktree run are separate cases.
+The Swift companion registers the shipped source unchanged with the pinned Host.
+It checks that registration starts disabled, authorizes the declarations, and
+uses the real Host gateway to drive discovery and one stdio call. It verifies
+that projectless discovery uses the provider container and scratch, and that
+disabling the package prevents further dispatch and joins its processes.
 
-Run Python checks without building the package:
+An isolated caller missing Desktop control is refused before dispatch despite
+the peer's read-only hint. A derived worktree requires Project read from the
+provider. The Host refuses to approve that request because the package lacks a
+Project read declaration. The fixture joins its processes and removes its
+disposable worktree.
 
-```sh
-python3 -B -m unittest discover -s tests -p 'test_source_declarations.py'
-COMPUTER_MCP_CUA_TEST_OUTPUT="$EVIDENCE_DIRECTORY" \
-  python3 -B -m unittest discover -s tests -p 'test_validate_host_source.py'
-```
-
-`EVIDENCE_DIRECTORY` must already exist outside this repository. Driver tests use
-it for disposable files; absent this input, they use the system temporary area.
-The package's regular build/content tests remain part of its full delivery gate.
+The Host's own fixtures exercise synthetic requirement overrides and defaults,
+permission retry and deny, reexport, revocation and worktree lifecycle. The
+plugin's peer tools are synthetic and use no vendor executable, account,
+desktop API or privacy authorization.
 
 On macOS with the host's required Swift toolchain and dependencies, run the source
 consumer against two explicit clean committed source checkouts:
@@ -94,19 +86,16 @@ without joined-process evidence is reported as runtime cleanup unverified;
 inspect any printed fixture root and host ownership records before its next run.
 A passing receipt covers deterministic host integration only.
 
-A draft with uncommitted changes is not eligible for this exact-commit driver.
-A coordinator's frozen HEAD-plus-patch probe is separate evidence and must record
-both the base and patch hashes; it is not a final Git candidate. Native compilation
-and runtime checks remain pending until executed by the owning coordinator.
-
 ## CI and coordinated candidates
 
-The macOS source consumer reads the full Host commit from
-`.github/computer-mcp-host.sha`. It checks out
-that commit from the public Computer MCP repository alongside a separate plugin
-checkout. The driver verifies both clean checkouts, uses the plugin checkout's
-actual HEAD, and runs the deterministic fixture. The CI validation gate requires
-the source consumer alongside both Linux package jobs.
+CI runs this gate for pull request changes to the manifest, skills, build and test
+sources, Git archive attributes, workflows or Host pin. Every `master` push runs
+it because the release workflow uses the exact successful push run as provenance.
+Manual CI runs also require it. The aggregate validation allows a skip only when
+the change-scope job succeeds and confirms the pull request is outside those paths.
+
+The gate checks out the pinned Host revision in `.github/computer-mcp-host.sha`
+and a separate plugin checkout. The driver uses the actual plugin checkout HEAD.
 
 The job uploads the driver receipt, case results and logs when available. The
 pinned Host commit must be reachable from the public repository for CI to check

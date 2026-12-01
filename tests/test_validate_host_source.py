@@ -1,4 +1,4 @@
-"""Driver checks use disposable files and mock Swift; no build or native CUA runs."""
+"""Exercise source receipts and cleanup with disposable Git repos and a Swift double."""
 import argparse
 import importlib.util
 import io
@@ -29,54 +29,66 @@ class DriverTests(unittest.TestCase):
         self.output = self.root / "output"
         self.host.mkdir()
         self.plugin.mkdir()
+        (self.host / "Tests/ComputerMCPMacOSTests").mkdir(parents=True)
+        (self.host / "Tests/ComputerMCPMacOSTests/placeholder").touch()
         for name in DRIVER.INPUTS:
             path = self.plugin / name
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_bytes((ROOT / name).read_bytes())
         self.args = argparse.Namespace(host_source=self.host, plugin_source=self.plugin,
-                                       host_sha="a" * 40, plugin_sha="b" * 40,
+                                       host_sha=self.commit(self.host),
+                                       plugin_sha=self.commit(self.plugin),
                                        output=self.output, timeout=1)
 
-    def export(self, root, sha, destination, environment, output):
-        destination.mkdir()
-        if root == self.host:
-            (destination / "Tests/ComputerMCPMacOSTests").mkdir(parents=True)
-        else:
-            for name in DRIVER.INPUTS:
-                target = destination / name
-                target.parent.mkdir(parents=True, exist_ok=True)
-                target.write_bytes((root / name).read_bytes())
+    @staticmethod
+    def commit(root):
+        git = ["git", "-C", str(root), "-c", "core.hooksPath=/dev/null"]
+        environment = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, GIT_CONFIG_NOSYSTEM="1")
+        for arguments in (["init", "--quiet"], ["add", "."],
+                          ["-c", "user.name=Test Fixture", "-c", "user.email=fixture@example.invalid",
+                           "commit", "--quiet", "--no-gpg-sign", "-m", "Fixture"]):
+            subprocess.run(git + arguments, env=environment, capture_output=True, timeout=5,
+                           check=True)
+        return subprocess.check_output(git + ["rev-parse", "HEAD"], env=environment,
+                                       text=True, timeout=5).strip()
 
-    def execute(self, command, cwd, environment, log, timeout):
-        self.assertEqual(command[0], "/usr/bin/swift")
-        self.assertIn("--scratch-path", command)
-        if command[1] == "build":
-            self.assertEqual(command[-2:], ["--product", "computer-mcp-execution-bootstrap"])
-            return
-        self.assertEqual(command[command.index("--test-product") + 1], "ComputerMCPMacOSTests")
-        self.assertEqual(command[-1], "ComputerUseSourceIntegrationTests")
-        self.assertNotEqual(cwd, self.host)
+    def swift_evidence(self, cwd, environment):
         self.assertTrue((cwd / "Tests/ComputerMCPMacOSTests" / DRIVER.FIXTURE).is_file())
         Path(environment["COMPUTER_MCP_CUA_CASES"]).write_text(json.dumps({
             "kind": "deterministic", "run_id": environment["COMPUTER_MCP_CUA_RUN_ID"],
             "tests_executed": 1, "cases": sorted(DRIVER.CASES),
         }))
-        log.write_text("mock Swift completed\n")
+        return "print('mock Swift completed')"
 
-    def run_mocked(self, execute=None):
-        with patch.object(DRIVER, "verify_source") as verify, \
-                patch.object(DRIVER, "export_source", side_effect=self.export), \
-                patch.object(DRIVER, "run_process", side_effect=execute or self.execute):
+    def run_mocked(self, test_process=None):
+        popen = subprocess.Popen
+
+        def launch(command, *args, **kwargs):
+            if command[0] == "/usr/bin/swift":
+                program = "pass"
+                if command[1] == "test":
+                    self.assertEqual(command[command.index("--test-product") + 1],
+                                     "ComputerMCPMacOSTests")
+                    self.assertEqual(command[command.index("--filter") + 1],
+                                     "ComputerUseSourceIntegrationTests")
+                    respond = test_process or self.swift_evidence
+                    program = respond(kwargs["cwd"], kwargs["env"])
+                else:
+                    self.assertEqual(command[1], "build")
+                    self.assertEqual(command[-2:], ["--product", "computer-mcp-execution-bootstrap"])
+                command = [sys.executable, "-B", "-c", program]
+            return popen(command, *args, **kwargs)
+
+        with patch.object(subprocess, "Popen", side_effect=launch):
             DRIVER.run(self.args)
-            self.assertEqual(verify.call_count, 4)
 
     def test_requires_exact_clean_checkout(self):
-        values = [str(self.host), "a" * 40, ""]
-        with patch.object(DRIVER, "git", side_effect=values):
-            DRIVER.verify_source(self.host, "a" * 40)
-        for values in ([str(self.host), "b" * 40], [str(self.host), "a" * 40, "?? untracked"]):
-            with patch.object(DRIVER, "git", side_effect=values), self.assertRaises(ValueError):
-                DRIVER.verify_source(self.host, "a" * 40)
+        DRIVER.verify_source(self.host, self.args.host_sha)
+        with self.assertRaisesRegex(ValueError, "differs"):
+            DRIVER.verify_source(self.host, "b" * 40)
+        (self.host / "untracked").touch()
+        with self.assertRaisesRegex(ValueError, "must be clean"):
+            DRIVER.verify_source(self.host, self.args.host_sha)
         for value in ("master", "a" * 7, "A" * 40, "0" * 41):
             with self.assertRaises(argparse.ArgumentTypeError):
                 DRIVER.revision(value)
@@ -118,11 +130,13 @@ class DriverTests(unittest.TestCase):
         self.assertEqual(receipt["status"], "passed")
         self.assertEqual(receipt["cleanup"], "confirmed")
         self.assertFalse(receipt["native_verified"])
+        self.assertEqual(receipt["host_sha"], self.args.host_sha)
+        self.assertEqual(receipt["plugin_sha"], self.args.plugin_sha)
         self.assertEqual(set(receipt["cases"]), DRIVER.CASES)
         self.assertEqual(original, {name: (self.plugin / name).read_bytes() for name in DRIVER.INPUTS})
-        for name in ("host-source", "plugin-source", "build"):
+        for name in ("host-source", "plugin-source"):
             self.assertFalse((self.output / name).exists())
-        self.assertFalse((self.host / "Tests").exists())
+        self.assertFalse((self.host / "Tests/ComputerMCPMacOSTests" / DRIVER.FIXTURE).exists())
 
     def test_zero_case_stale_and_duplicate_evidence_cannot_pass(self):
         good = {"kind": "deterministic", "run_id": "this-run", "tests_executed": 1,
@@ -134,7 +148,7 @@ class DriverTests(unittest.TestCase):
 
     def test_no_matching_swift_test_cannot_report_success(self):
         def no_test(*arguments):
-            pass
+            return "pass"
         with self.assertRaises(FileNotFoundError):
             self.run_mocked(no_test)
         receipt = json.loads((self.output / "receipt.json").read_text())
@@ -143,12 +157,9 @@ class DriverTests(unittest.TestCase):
         self.assertFalse((self.output / "host-source").exists())
 
     def test_command_failure_retains_logs_and_removes_exports(self):
-        def failure(command, cwd, environment, log, timeout):
-            if command[1] == "build":
-                return
-            log.write_text("failure evidence\n")
-            raise RuntimeError("injected failure")
-        with self.assertRaisesRegex(RuntimeError, "injected"):
+        def failure(*arguments):
+            return "print('failure evidence'); raise SystemExit(7)"
+        with self.assertRaisesRegex(RuntimeError, "exited 7"):
             self.run_mocked(failure)
         self.assertEqual((self.output / "swift-test.log").read_text(), "failure evidence\n")
         self.assertFalse((self.output / "plugin-source").exists())
@@ -156,9 +167,10 @@ class DriverTests(unittest.TestCase):
 
     def test_source_change_during_execution_invalidates_success(self):
         def mutate(*arguments):
-            self.execute(*arguments)
+            program = self.swift_evidence(*arguments)
             (self.plugin / "computer-mcp-plugin.toml").write_text("changed")
-        with self.assertRaisesRegex(ValueError, "changed"):
+            return program
+        with self.assertRaisesRegex(ValueError, "must be clean"):
             self.run_mocked(mutate)
         self.assertEqual(json.loads((self.output / "receipt.json").read_text())["status"], "failed")
 
