@@ -138,11 +138,7 @@ jobs:
           host_source="$GITHUB_WORKSPACE/host"
           plugin_source="$GITHUB_WORKSPACE/plugin"
           test "$(git -C "$host_source" rev-parse HEAD)" = "$HOST_SHA"
-          plugin_sha=$(git -C "$plugin_source" rev-parse HEAD)
-          python3 -B "$plugin_source/scripts/validate_host_source.py" \
-            --host-source "$host_source" --host-sha "$HOST_SHA" \
-            --plugin-source "$plugin_source" --plugin-sha "$plugin_sha" \
-            --output "$RUNNER_TEMP/computer-use-host-source" --timeout 1200
+          sh "$plugin_source/scripts/test-interop.sh" "$host_source" "$HOST_SHA" "$RUNNER_TEMP/computer-use-host-source"
       - name: Retain Host source evidence
         if: always()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
