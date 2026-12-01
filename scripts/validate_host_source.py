@@ -215,7 +215,8 @@ def run(args):
         with target.open("xb") as destination:
             destination.write((plugin / INPUTS[1]).read_bytes())
         run_process(
-            ["/usr/bin/swift", "test", "--build-system", "native", "--scratch-path",
+            ["/usr/bin/swift", "test", "--build-system", "swiftbuild",
+             "--test-product", "ComputerMCPMacOSTests", "--scratch-path",
              str(output / "build"), "--no-parallel", "--filter", "ComputerUseSourceIntegrationTests"],
             host, environment, output / "swift-test.log", args.timeout)
         if evidence.stat().st_size > 65536:
