@@ -214,10 +214,14 @@ def run(args):
             raise ValueError("Host does not provide the required macOS test target")
         with target.open("xb") as destination:
             destination.write((plugin / INPUTS[1]).read_bytes())
+        build_options = ["--build-system", "swiftbuild", "--scratch-path", str(host / ".build")]
+        # The pinned Host discovers its process launcher beside the test products.
         run_process(
-            ["/usr/bin/swift", "test", "--build-system", "swiftbuild",
-             "--test-product", "ComputerMCPMacOSTests", "--scratch-path",
-             str(output / "build"), "--no-parallel", "--filter", "ComputerUseSourceIntegrationTests"],
+            ["/usr/bin/swift", "build", *build_options, "--product", "computer-mcp-execution-bootstrap"],
+            host, environment, output / "bootstrap-build.log", args.timeout)
+        run_process(
+            ["/usr/bin/swift", "test", *build_options, "--test-product", "ComputerMCPMacOSTests",
+             "--no-parallel", "--filter", "ComputerUseSourceIntegrationTests"],
             host, environment, output / "swift-test.log", args.timeout)
         if evidence.stat().st_size > 65536:
             raise ValueError("Case evidence exceeds its bound")
@@ -229,7 +233,7 @@ def run(args):
         result["status"] = "passed"
     finally:
         # Logs/case evidence survive; all exported sources and build output are owned here.
-        for path in (host, plugin, output / "build"):
+        for path in (host, plugin):
             if path.is_symlink():
                 raise RuntimeError("Run-owned cleanup target was replaced by a symlink")
             if path.exists():

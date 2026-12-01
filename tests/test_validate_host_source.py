@@ -50,6 +50,10 @@ class DriverTests(unittest.TestCase):
     def execute(self, command, cwd, environment, log, timeout):
         self.assertEqual(command[0], "/usr/bin/swift")
         self.assertIn("--scratch-path", command)
+        if command[1] == "build":
+            self.assertEqual(command[-2:], ["--product", "computer-mcp-execution-bootstrap"])
+            return
+        self.assertEqual(command[command.index("--test-product") + 1], "ComputerMCPMacOSTests")
         self.assertEqual(command[-1], "ComputerUseSourceIntegrationTests")
         self.assertNotEqual(cwd, self.host)
         self.assertTrue((cwd / "Tests/ComputerMCPMacOSTests" / DRIVER.FIXTURE).is_file())
