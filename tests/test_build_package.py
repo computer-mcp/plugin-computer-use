@@ -96,7 +96,11 @@ class PackageTests(unittest.TestCase):
         }])
 
         scenario = json.loads((ROOT / "tests/fixtures/package-smoke.json").read_text())
-        source = ROOT / scenario["dependency_sources"][dependency["id"]]
+        call = scenario["call"]
+        self.assertEqual(call["kind"], "mcp")
+        self.assertEqual(call["component"], native["id"])
+        self.assertEqual(dependency["id"], "computer-use-client")
+        source = ROOT / "tests/fixtures/native_mcp.c"
         with tempfile.TemporaryDirectory() as temp:
             home = Path(temp)
             peer = home / "SkyComputerUseClient"
@@ -105,7 +109,6 @@ class PackageTests(unittest.TestCase):
             command, = dependency["commands"]
             executable = shutil.which(command, path=temp)
             self.assertEqual(executable, str(peer))
-            arguments = scenario["call"]["arguments"]
             messages = [
                 {"id": 1, "method": "initialize", "params": {
                     "protocolVersion": "2025-03-26", "capabilities": {},
@@ -114,7 +117,7 @@ class PackageTests(unittest.TestCase):
                 {"method": "notifications/initialized"},
                 {"id": 2, "method": "tools/list"},
                 {"id": 3, "method": "tools/call", "params": {
-                    "name": arguments["tool"], "arguments": arguments["arguments"],
+                    "name": call["tool"], "arguments": call["arguments"],
                 }},
             ]
             result = subprocess.run(
@@ -127,14 +130,14 @@ class PackageTests(unittest.TestCase):
             initialized, listed, called = map(json.loads, result.stdout.splitlines())
             self.assertEqual([reply["id"] for reply in (initialized, listed, called)], [1, 2, 3])
             self.assertIn("tools", initialized["result"]["capabilities"])
-            self.assertIn(arguments["tool"], [tool["name"] for tool in listed["result"]["tools"]])
-            expected = scenario["expected_peer_result"]
+            self.assertIn(call["tool"], [tool["name"] for tool in listed["result"]["tools"]])
+            expected = scenario["expected"]["structuredContent"]["result"]
             self.assertEqual(called["result"]["isError"], expected["isError"])
             self.assertEqual(called["result"]["content"], expected["content"])
             for key, value in expected["structuredContent"].items():
                 self.assertEqual(called["result"]["structuredContent"][key], value)
             self.assertEqual((home / "cua-peer-calls.log").read_text().splitlines(),
-                             [arguments["tool"]])
+                             [call["tool"]])
 
     def test_rejects_links_oversize_and_special_files(self):
         for kind in ("file-link", "root-link", "documentation-link", "oversize", "fifo"):

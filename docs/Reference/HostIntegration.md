@@ -25,22 +25,21 @@ vendor state, login, configuration, network and external-write facts are known.
 
 ## Standard package suite
 
-`scripts/test-package.sh OUTPUT_DIRECTORY` runs the same tests and build as CI.
-The tests inspect the built ZIP and use its stdio declaration to locate and launch
-a compiled synthetic vendor peer in a disposable environment. They verify the
-package's declarations, discovery fields, guidance and MCP exchange. Driver tests
-exercise source selection, receipt validation and cleanup using disposable Git
-repositories and a Swift process double.
+On macOS, set `COMPUTER_MCP_TEST_HOST` to the provisioned fixture directory
+for the revision in `.github/computer-mcp-host.sha`, then run
+`scripts/test-package-with-host.sh OUTPUT_DIRECTORY`. This command runs the
+portable tests, builds the archive, and passes that same ZIP and the scenario
+in `tests/fixtures/package-smoke.json` to the common Host verifier. The
+verifier installs the archive, binds a compiled synthetic peer to
+`computer-use-client`, and calls `fixture_observe` on the `native` stdio
+contribution through the Host gateway. Its expected fields cover the full
+gateway response and the nested peer result.
 
-The repository's `tests/fixtures/package-smoke.json` supplies the inputs for
-an installed-archive Host smoke.
-Build its dependency source with `cc -Wall -Wextra -Werror SOURCE -o PEER` and
-bind the absolute peer path through `dependencyExecutables["computer-use-client"]`.
-The peer needs writable Host-provided `HOME`, `XDG_CACHE_HOME`, `XDG_STATE_HOME`
-and `TMPDIR`. Approve Screen and Desktop control for the provider and caller, and
-Plugin use for the caller. The configured `native` contribution serves
-`fixture_observe` under `cua-fixture`. The expected peer fields are inside
-the Host call result at `structuredContent.result`.
+`scripts/test-package.sh OUTPUT_DIRECTORY` runs the portable suite and
+builds the archive. The tests inspect the ZIP and use its stdio declaration
+to launch the same synthetic vendor peer in a disposable environment.
+Driver tests exercise source selection, receipt validation and cleanup
+with disposable Git repositories and a Swift process double.
 
 ## Exact-pair interop gate
 

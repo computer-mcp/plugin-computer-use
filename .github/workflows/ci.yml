@@ -12,8 +12,10 @@ concurrency:
   cancel-in-progress: true
 jobs:
   package:
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
+    runs-on: macos-26
+    timeout-minutes: 30
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.4.app/Contents/Developer
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
@@ -21,8 +23,27 @@ jobs:
       - uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97 # v7
         with:
           python-version: '3.13'
-      - name: Verify deterministic declaration package
-        run: scripts/test-package.sh dist > package-receipt.json
+      - name: Read pinned Host revision
+        id: host
+        shell: bash
+        run: |
+          host_sha=$(cat .github/computer-mcp-host.sha)
+          if [[ ! "$host_sha" =~ ^[0-9a-f]{40}$ || "$host_sha" == 0000000000000000000000000000000000000000 ]]; then
+            echo "::error file=.github/computer-mcp-host.sha::Expected a full Host commit SHA"
+            exit 1
+          fi
+          echo "sha=$host_sha" >> "$GITHUB_OUTPUT"
+      - name: Check out pinned Host fixture source
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          repository: computer-mcp/computer-mcp
+          ref: ${{ steps.host.outputs.sha }}
+          path: .agent/smoke-host
+          persist-credentials: false
+      - name: Provision pinned Host fixture
+        uses: ./.agent/smoke-host/.github/actions/provision-plugin-smoke
+      - name: Verify and smoke-test the release archive
+        run: scripts/test-package-with-host.sh dist > package-receipt.json
       - uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7
         with:
           name: computer-use-plugin-${{ github.sha }}
