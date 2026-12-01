@@ -144,6 +144,8 @@ class DriverTests(unittest.TestCase):
 
     def test_command_failure_retains_logs_and_removes_exports(self):
         def failure(command, cwd, environment, log, timeout):
+            if command[1] == "build":
+                return
             log.write_text("failure evidence\n")
             raise RuntimeError("injected failure")
         with self.assertRaisesRegex(RuntimeError, "injected"):
