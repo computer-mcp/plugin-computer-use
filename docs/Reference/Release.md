@@ -60,8 +60,10 @@ ID, version and SHA-256.
 
 ## Candidate, Acceptance and Publication
 
-Publication depends on the repository's GitHub release immutability setting.
-The shared workflow checks that setting before writing a Release.
+The release workflow verifies the package against the tagged source and accepted
+CI artifact. After the workflow finishes, maintainers can replace release
+attachments under this repository's [versioning policy](https://github.com/computer-mcp/plugin-computer-use/blob/master/VERSIONING.md).
+Consumers that pin an archive digest must approve the replacement digest.
 
 ### Publish
 
@@ -87,8 +89,7 @@ The shared workflow checks that setting before writing a Release.
 5. Dispatch `release.yml` with `ref` set to that version tag and `publish` set
    to `true`. The workflow verifies the tag, manifest, CI source and archive
    bytes, completes the draft's assets and publishes the verified release.
-   Confirm the public release is immutable and its archive digest matches the
-   accepted archive.
+   Confirm that the published archive digest matches the accepted archive.
 
 The public assets are `computer-use.zip`, the shared `release-receipt.json` and
 `SHA256SUMS`. CI's `package-receipt.json` remains builder evidence in the CI
