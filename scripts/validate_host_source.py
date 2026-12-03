@@ -19,12 +19,8 @@ import time
 
 FIXTURE = "ComputerUseSourceIntegrationTests.swift"
 CASES = {
-    "actual-source", "registration", "approval", "discovery", "cleanup",
-    "dual-principal", "requests", "explicit-retry", "deny", "plugin-use",
-    "exact-overrides", "default-replacement", "additive-floor", "conservative",
-    "stale", "exposure", "disable", "provider-revoke", "caller-revoke",
-    "joined-processes", "worktree-source-floor", "worktree-inherited-gates",
-    "worktree-removal-joins",
+    "registration", "approval", "discovery", "stdio-call", "conservative-caller-floor",
+    "worktree-source-floor", "disable-joins", "cleanup",
 }
 INPUTS = (
     "computer-mcp-plugin.toml", "tests/fixtures/" + FIXTURE + ".txt",
@@ -214,9 +210,14 @@ def run(args):
             raise ValueError("Host does not provide the required macOS test target")
         with target.open("xb") as destination:
             destination.write((plugin / INPUTS[1]).read_bytes())
+        build_options = ["--build-system", "swiftbuild", "--scratch-path", str(host / ".build")]
+        # The pinned Host discovers its process launcher beside the test products.
         run_process(
-            ["/usr/bin/swift", "test", "--build-system", "native", "--scratch-path",
-             str(output / "build"), "--no-parallel", "--filter", "ComputerUseSourceIntegrationTests"],
+            ["/usr/bin/swift", "build", *build_options, "--product", "computer-mcp-execution-bootstrap"],
+            host, environment, output / "bootstrap-build.log", args.timeout)
+        run_process(
+            ["/usr/bin/swift", "test", *build_options, "--test-product", "ComputerMCPMacOSTests",
+             "--no-parallel", "--filter", "ComputerUseSourceIntegrationTests"],
             host, environment, output / "swift-test.log", args.timeout)
         if evidence.stat().st_size > 65536:
             raise ValueError("Case evidence exceeds its bound")
@@ -228,7 +229,7 @@ def run(args):
         result["status"] = "passed"
     finally:
         # Logs/case evidence survive; all exported sources and build output are owned here.
-        for path in (host, plugin, output / "build"):
+        for path in (host, plugin):
             if path.is_symlink():
                 raise RuntimeError("Run-owned cleanup target was replaced by a symlink")
             if path.exists():

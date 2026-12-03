@@ -1,10 +1,12 @@
 import importlib.util
-import io
+import hashlib
+import json
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 import unittest
 import zipfile
 
@@ -15,15 +17,28 @@ SPEC.loader.exec_module(BUILDER)
 
 
 class PackageTests(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        temporary = tempfile.TemporaryDirectory()
+        cls.addClassCleanup(temporary.cleanup)
+        cls.output = Path(temporary.name)
+        cls.artifact, cls.receipt = cls.build(cls.output / "first")
+
+    @staticmethod
+    def build(output):
+        result = subprocess.run(
+            [str(ROOT / "scripts/build-package.sh"), str(output)],
+            text=True, capture_output=True, timeout=10, check=True)
+        return output / "computer-use.zip", json.loads(result.stdout)
+
     def test_reproducible_owned_contents(self):
-        first, manifest = BUILDER.package_bytes(ROOT)
-        second, _ = BUILDER.package_bytes(ROOT)
+        first = self.artifact.read_bytes()
+        other, _ = self.build(self.output / "second")
+        second = other.read_bytes()
         self.assertEqual(first, second)
-        self.assertEqual(manifest["id"], "computer-use")
-        self.assertIs(type(manifest["plugin_api"]), int)
-        self.assertEqual(manifest["plugin_api"], 1)
-        self.assertEqual(manifest["compatibility"]["minimum_host"], "0.1.0")
-        with zipfile.ZipFile(io.BytesIO(first)) as archive:
+        self.assertEqual(self.receipt["id"], "computer-use")
+        self.assertEqual(self.receipt["sha256"], hashlib.sha256(first).hexdigest())
+        with zipfile.ZipFile(self.artifact) as archive:
             self.assertEqual(set(archive.namelist()), {
                 "README.md", "computer-mcp-plugin.toml",
                 ".github/assets/logo/logo-light.png",
@@ -45,6 +60,84 @@ class PackageTests(unittest.TestCase):
             for item in archive.infolist():
                 self.assertEqual(item.date_time, (1980, 1, 1, 0, 0, 0))
                 self.assertEqual((item.external_attr >> 16) & 0o777, 0o644)
+
+    def test_archived_declarations_and_native_stdio_binding(self):
+        with zipfile.ZipFile(self.artifact) as archive:
+            manifest = tomllib.loads(archive.read("computer-mcp-plugin.toml").decode())
+            self.assertEqual(manifest["skills"], [{"id": "guidance", "path": "skills"}])
+            self.assertTrue(archive.read("skills/observe-act-verify/SKILL.md"))
+        self.assertEqual(manifest["id"], "computer-use")
+        self.assertEqual(manifest["version"], self.receipt["version"])
+        self.assertIs(type(manifest["plugin_api"]), int)
+        self.assertEqual(manifest["plugin_api"], 1)
+        self.assertEqual(manifest["compatibility"]["minimum_host"], "0.1.0")
+        self.assertEqual(sorted(entry["id"] for entry in manifest["permissions"]),
+                         ["desktop-control", "screen"])
+        for entry in manifest["permissions"]:
+            self.assertEqual(set(entry), {"id", "access", "purpose"})
+            self.assertEqual(entry["access"], "allow")
+            self.assertTrue(entry["purpose"].strip())
+        self.assertNotIn("sandbox", manifest)
+        self.assertEqual(manifest.get("cli", []), [])
+
+        native, = manifest["mcp"]
+        self.assertEqual(set(native), {"id", "transport", "executable", "args", "prefix",
+                                       "capabilities"})
+        self.assertEqual(native["id"], "native")
+        self.assertEqual(native["transport"], "stdio")
+        self.assertEqual(native["prefix"], "computer-use")
+        self.assertEqual(native["capabilities"], ["tools"])
+        dependency, = manifest["dependencies"]
+        self.assertEqual(native["executable"], {"dependency": dependency["id"]})
+        self.assertEqual(dependency["applications"], [{
+            "bundle_identifier": "com.openai.sky.CUAService",
+            "executable": "Contents/SharedSupport/SkyComputerUseClient.app/Contents/MacOS/"
+                          "SkyComputerUseClient",
+        }])
+
+        scenario = json.loads((ROOT / "tests/fixtures/package-smoke.json").read_text())
+        call = scenario["call"]
+        self.assertEqual(call["kind"], "mcp")
+        self.assertEqual(call["component"], native["id"])
+        self.assertEqual(dependency["id"], "computer-use-client")
+        source = ROOT / "tests/fixtures/native_mcp.c"
+        with tempfile.TemporaryDirectory() as temp:
+            home = Path(temp)
+            peer = home / "SkyComputerUseClient"
+            subprocess.run(["cc", "-Wall", "-Wextra", "-Werror", str(source), "-o", str(peer)],
+                           capture_output=True, timeout=10, check=True)
+            command, = dependency["commands"]
+            executable = shutil.which(command, path=temp)
+            self.assertEqual(executable, str(peer))
+            messages = [
+                {"id": 1, "method": "initialize", "params": {
+                    "protocolVersion": "2025-03-26", "capabilities": {},
+                    "clientInfo": {"name": "package-test", "version": "1"},
+                }},
+                {"method": "notifications/initialized"},
+                {"id": 2, "method": "tools/list"},
+                {"id": 3, "method": "tools/call", "params": {
+                    "name": call["tool"], "arguments": call["arguments"],
+                }},
+            ]
+            result = subprocess.run(
+                [executable, *native["args"]], cwd=home, text=True, capture_output=True,
+                env={key: temp for key in ("HOME", "XDG_CACHE_HOME", "XDG_STATE_HOME", "TMPDIR")},
+                input="".join(json.dumps({"jsonrpc": "2.0", **message}) + "\n"
+                              for message in messages),
+                timeout=5)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            initialized, listed, called = map(json.loads, result.stdout.splitlines())
+            self.assertEqual([reply["id"] for reply in (initialized, listed, called)], [1, 2, 3])
+            self.assertIn("tools", initialized["result"]["capabilities"])
+            self.assertIn(call["tool"], [tool["name"] for tool in listed["result"]["tools"]])
+            expected = scenario["expected"]["structuredContent"]["result"]
+            self.assertEqual(called["result"]["isError"], expected["isError"])
+            self.assertEqual(called["result"]["content"], expected["content"])
+            for key, value in expected["structuredContent"].items():
+                self.assertEqual(called["result"]["structuredContent"][key], value)
+            self.assertEqual((home / "cua-peer-calls.log").read_text().splitlines(),
+                             [call["tool"]])
 
     def test_rejects_links_oversize_and_special_files(self):
         for kind in ("file-link", "root-link", "documentation-link", "oversize", "fifo"):
