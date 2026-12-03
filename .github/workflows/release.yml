@@ -16,7 +16,7 @@ jobs:
     permissions:
       contents: write
       actions: read
-    uses: computer-mcp/github-workflows/.github/workflows/plugin-release.yml@8fc24387126376ea64c60430f233b6250636db2c
+    uses: computer-mcp/github-workflows/.github/workflows/plugin-release.yml@46a24bd92aed806eeea4aa870e7e402cad956204
     with:
       require_immutable_release: false
       ref: ${{ inputs.ref }}
